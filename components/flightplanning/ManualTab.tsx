@@ -13,8 +13,16 @@ import {
   movePointToRoute,
   movePointWithinRoute,
   optimizeRoute,
+  placePointAt,
   reverseRoute,
 } from '@/utils/routeOptimizer';
+
+// Where a dragged point would land: before the point currently at `index` in
+// `routeId` (index === points.length means "append")
+interface DropTarget {
+  routeId: string;
+  index: number;
+}
 
 interface ManualTabProps {
   routes: GeneratedRoute[];
@@ -35,8 +43,49 @@ export function ManualTab({ routes, onRoutesChange, homePoint, isActive, viewRef
     maxDistanceMeters: settings.maxDistanceKm * 1000
   }
 
+  const [draggedPointId, setDraggedPointId] = useState<string | null>(null);
+  const [dropTarget, setDropTarget] = useState<DropTarget | null>(null);
+
   const toggleRoute = (routeId: string) => {
     setExpandedRouteId(prev => (prev === routeId ? null : routeId));
+  };
+
+  const endDrag = () => {
+    setDraggedPointId(null);
+    setDropTarget(null);
+  };
+
+  const handleDragStart = (e: React.DragEvent, pointId: string) => {
+    e.dataTransfer.effectAllowed = 'move';
+    e.dataTransfer.setData('text/plain', pointId);
+    // Drag the whole row, not just the grip
+    const row = (e.currentTarget as HTMLElement).closest('li');
+    if (row) e.dataTransfer.setDragImage(row, 12, row.clientHeight / 2);
+    setDraggedPointId(pointId);
+  };
+
+  const handleDragOver = (e: React.DragEvent, target: DropTarget) => {
+    if (!draggedPointId) return;
+    e.preventDefault();
+    e.dataTransfer.dropEffect = 'move';
+    if (dropTarget?.routeId !== target.routeId || dropTarget.index !== target.index) {
+      setDropTarget(target);
+    }
+  };
+
+  // Top half of a row drops before it, bottom half after it
+  const handleRowDragOver = (e: React.DragEvent<HTMLLIElement>, routeId: string, index: number) => {
+    const rect = e.currentTarget.getBoundingClientRect();
+    const after = e.clientY > rect.top + rect.height / 2;
+    handleDragOver(e, { routeId, index: after ? index + 1 : index });
+  };
+
+  const handleDrop = (e: React.DragEvent) => {
+    e.preventDefault();
+    if (homePoint && draggedPointId && dropTarget) {
+      onRoutesChange(placePointAt(routes, draggedPointId, dropTarget.routeId, dropTarget.index, homePoint));
+    }
+    endDrag();
   };
 
   const nfzCount = flightAreas.filter(isEnabledNfz).length;
@@ -73,7 +122,7 @@ export function ManualTab({ routes, onRoutesChange, homePoint, isActive, viewRef
           <h3 style={{ margin: '0 0 12px' }}>Manual Tinkering</h3>
           <p className="optimization-hint">
             {homePoint
-              ? 'Reorder points, send them to another route, or flip a route’s direction. Budgets are not enforced here.'
+              ? 'Drag points (⠿) to reorder them or drop them on another route, or flip a route’s direction. Budgets are not enforced here.'
               : 'Set the start/end point on the Annotations map to edit routes.'}
           </p>
         </div>
@@ -85,7 +134,16 @@ export function ManualTab({ routes, onRoutesChange, homePoint, isActive, viewRef
 
             return (
               <div key={route.id} className="route-item">
-                <div className="route-header-row">
+                <div
+                  className={`route-header-row${
+                    dropTarget?.routeId === route.id && dropTarget.index === route.points.length && !isExpanded
+                      ? ' drop-into'
+                      : ''
+                  }`}
+                  // Dropping on the header appends — the way to reach a collapsed route
+                  onDragOver={(e) => handleDragOver(e, { routeId: route.id, index: route.points.length })}
+                  onDrop={handleDrop}
+                >
                   <button className="route-header" onClick={() => toggleRoute(route.id)}>
                     <span className="route-swatch" style={{ background: route.color }} />
                     <span className="route-name">{route.name}</span>
@@ -126,11 +184,43 @@ export function ManualTab({ routes, onRoutesChange, homePoint, isActive, viewRef
                 {isExpanded && (
                   <ol className="route-points editable">
                     {route.points.length === 0 && (
-                      <li className="empty-route">Empty — move points here from another route.</li>
+                      <li
+                        className={`empty-route${dropTarget?.routeId === route.id ? ' drop-into' : ''}`}
+                        onDragOver={(e) => handleDragOver(e, { routeId: route.id, index: 0 })}
+                        onDrop={handleDrop}
+                      >
+                        Empty — move or drag points here from another route.
+                      </li>
                     )}
 
-                    {route.points.map((point, index) => (
-                      <li key={point.id}>
+                    {route.points.map((point, index) => {
+                      const isDropBefore = dropTarget?.routeId === route.id && dropTarget.index === index;
+                      const isDropAfter = dropTarget?.routeId === route.id
+                        && dropTarget.index === route.points.length
+                        && index === route.points.length - 1;
+                      const rowClass = [
+                        draggedPointId === point.id && 'dragging',
+                        isDropBefore && 'drop-before',
+                        isDropAfter && 'drop-after',
+                      ].filter(Boolean).join(' ');
+
+                      return (
+                      <li
+                        key={point.id}
+                        className={rowClass || undefined}
+                        onDragOver={(e) => handleRowDragOver(e, route.id, index)}
+                        onDrop={handleDrop}
+                      >
+                        <span
+                          className="drag-handle"
+                          title="Drag to reorder or onto another route"
+                          draggable={!!homePoint}
+                          aria-disabled={!homePoint}
+                          onDragStart={(e) => handleDragStart(e, point.id)}
+                          onDragEnd={endDrag}
+                        >
+                          ⠿
+                        </span>
                         <span className="point-index" style={{ color: route.color }}>{index + 1}</span>
                         <span className="point-name" title={isCluster(point) ? point.members.map(m => m.name).join(', ') : undefined}>
                           {route.blockedStopIds?.includes(point.id) && (
@@ -190,7 +280,8 @@ export function ManualTab({ routes, onRoutesChange, homePoint, isActive, viewRef
                           </select>
                         </span>
                       </li>
-                    ))}
+                      );
+                    })}
                   </ol>
                 )}
               </div>

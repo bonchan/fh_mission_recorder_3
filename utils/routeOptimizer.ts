@@ -448,6 +448,42 @@ export function movePointWithinRoute(
   });
 }
 
+// Drag-and-drop placement: puts the point at targetIndex in targetRouteId,
+// whether it came from that route (reorder) or another one (move). targetIndex
+// is the slot in the target list as it looked before the point was lifted out.
+export function placePointAt(
+  routes: GeneratedRoute[],
+  pointId: string,
+  targetRouteId: string,
+  targetIndex: number,
+  home: HomePoint
+): GeneratedRoute[] {
+  const sourceRoute = routes.find(route => route.points.some(p => p.id === pointId));
+  if (!sourceRoute || !routes.some(route => route.id === targetRouteId)) return routes;
+
+  const point = sourceRoute.points.find(p => p.id === pointId)!;
+  const sourceIndex = sourceRoute.points.indexOf(point);
+  const sameRoute = sourceRoute.id === targetRouteId;
+
+  // Removing the point first shifts every later slot up by one
+  let insertAt = sameRoute && sourceIndex < targetIndex ? targetIndex - 1 : targetIndex;
+  if (sameRoute && insertAt === sourceIndex) return routes;
+
+  return routes.map(route => {
+    const isSource = route.id === sourceRoute.id;
+    const isTarget = route.id === targetRouteId;
+    if (!isSource && !isTarget) return route;
+
+    const points = isSource ? route.points.filter(p => p.id !== pointId) : [...route.points];
+    if (isTarget) {
+      insertAt = Math.max(0, Math.min(insertAt, points.length));
+      points.splice(insertAt, 0, point);
+    }
+
+    return withRecalculatedDistance({ ...route, points }, home);
+  });
+}
+
 // Reorders one route's points for a shorter round trip, leaving its membership
 // and every other route alone. Same nearest-neighbour heuristic as
 // generateRoutes, minus the budget checks — and it keeps the existing order

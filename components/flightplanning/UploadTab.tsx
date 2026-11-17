@@ -1,6 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import Button from '@/components/ui/Button';
 import { useMissionActions } from '@/hooks/useMissionActions';
+import { useToast } from '@/providers/ToastProvider';
 import { Drone, HomePoint, ImageFormat, Mission, MissionType, RouteStop, Waypoint } from '@/utils/interfaces';
 import { DOCK_TEMPLATES, DockTemplate } from '@/utils/constants';
 import { GeneratedRoute, countMembers, estimateFlightMinutes } from '@/utils/routeOptimizer';
@@ -10,6 +11,90 @@ const ZENITHAL_ELEVATION = 70;
 const ZENITHAL_PITCH = -90;
 
 const DEFAULT_PREFIX = 'route';
+
+enum FlightType {
+  CENITAL = 'Cenital',
+  BP = 'BP',
+  DETALLE = 'Detalle',
+}
+
+enum PointType {
+  BATERIA = 'Bateria',
+  BES = 'BES',
+  PCP = 'PCP',
+  SURGENTE = 'Surgente',
+  BOMBEO_MECANICO = 'Bombeo Mecánico',
+  ROTAFLEX = 'Rotaflex',
+  MANIFOLD_PRODUCTOR = 'Manifold Productor',
+  MANIFOLD_INYECTOR = 'Manifold Inyector',
+  INYECTOR = 'Inyector',
+  NO_ACTIVO = 'No Activo',
+  CALENTADOR = 'Calentador',
+  KIT_QUIMICOS = 'Kit de Químicos',
+}
+
+// Flight type is the start of the route name
+const FLIGHT_TYPE_PREFIXES: [string, FlightType][] = [
+  ['BP-', FlightType.BP],
+  ['C-', FlightType.CENITAL],
+  ['D-', FlightType.DETALLE],
+];
+
+// Point type: the name contains the code anywhere (after the flight prefix).
+// Some codes cover several point types (BES- also covers PCP and Surgente).
+const POINT_TYPE_CODES: [string, PointType[]][] = [
+  ['B-', [PointType.BATERIA]],
+  ['BES-', [PointType.BES, PointType.PCP, PointType.SURGENTE]],
+  ['BM-', [PointType.BOMBEO_MECANICO, PointType.ROTAFLEX]],
+  ['M-', [PointType.MANIFOLD_PRODUCTOR, PointType.MANIFOLD_INYECTOR]],
+  ['INY-', [PointType.INYECTOR]],
+  ['NA-', [PointType.NO_ACTIVO]],
+  ['C-', [PointType.CALENTADOR]],
+  ['KQ-', [PointType.KIT_QUIMICOS]],
+];
+
+// Longest first, so "BM-" wins over the "M-" inside it
+const POINT_TYPE_CODES_LONGEST_FIRST = [...POINT_TYPE_CODES].sort((a, b) => b[0].length - a[0].length);
+
+function flightPrefixOf(upperName: string) {
+  return FLIGHT_TYPE_PREFIXES.find(([prefix]) => upperName.startsWith(prefix));
+}
+
+function flightTypeFor(routeName: string): FlightType | null {
+  return flightPrefixOf(routeName.trim().toUpperCase())?.[1] ?? null;
+}
+
+function pointTypesFor(routeName: string): PointType[] {
+  const upper = routeName.trim().toUpperCase();
+  // Skip the flight prefix so the "C-" of Cenital isn't read as Calentador
+  const rest = upper.slice(flightPrefixOf(upper)?.[0].length ?? 0);
+  const match = POINT_TYPE_CODES_LONGEST_FIRST.find(([code]) => rest.includes(code));
+  return match ? match[1] : [];
+}
+
+// Pre-selected point type for multi-option codes, keyed by the start of the
+// route name. Still changeable in the dropdown.
+const DEFAULT_POINT_TYPES: [string, PointType][] = [
+  ['C-BES-', PointType.BES],
+  ['C-BM-', PointType.BOMBEO_MECANICO],
+];
+
+function defaultPointTypeFor(routeName: string): PointType | undefined {
+  const upper = routeName.trim().toUpperCase();
+  return DEFAULT_POINT_TYPES.find(([prefix]) => upper.startsWith(prefix))?.[1];
+}
+
+const POINT_TABLE_HEADERS = ['Dock', 'Flight type', 'Route', 'Point', 'Point type'];
+
+interface PointRow {
+  key: string;
+  dock: string;
+  flightType: string;
+  route: string;
+  point: string;
+  pointTypeOptions: string[];
+  defaultPointType?: string;
+}
 
 type UploadState = 'idle' | 'uploading' | 'done' | 'failed';
 
@@ -103,6 +188,9 @@ export function UploadTab({ orgId, projectId, routes, device, usingFutureDock, h
   const [editingRouteId, setEditingRouteId] = useState<string | null>(null);
   const [uploadStates, setUploadStates] = useState<Record<string, UploadState>>({});
   const [log, setLog] = useState<LogEntry[]>([]);
+  // Point type picked in the combo, for rows whose code allows more than one
+  const [pointTypeChoices, setPointTypeChoices] = useState<Record<string, string>>({});
+  const { showToast } = useToast();
 
   const template = DOCK_TEMPLATES.find(candidate => candidate.id === dockTemplateId) || DOCK_TEMPLATES[0];
 
@@ -115,6 +203,48 @@ export function UploadTab({ orgId, projectId, routes, device, usingFutureDock, h
   // A hand-typed name wins; everything else follows the prefix
   const nameFor = (route: GeneratedRoute, index: number) =>
     customNames[route.id] ?? `${prefix.trim() || DEFAULT_PREFIX}${String(index + 1).padStart(2, '0')}`;
+
+  const dockName = uploadDevice
+    ? (uploadDevice.parent?.deviceProjectCallsign || uploadDevice.deviceProjectCallsign)
+    : '';
+
+  const pointRows: PointRow[] = routes.flatMap((route, index) => {
+    const routeName = nameFor(route, index);
+    const flightType = flightTypeFor(routeName) ?? '';
+    const pointTypeOptions = pointTypesFor(routeName);
+    const defaultPointType = defaultPointTypeFor(routeName);
+
+    return route.points.map(stop => ({
+      key: `${route.id}-${stop.id}`,
+      dock: dockName,
+      flightType,
+      route: routeName,
+      point: stop.name,
+      pointTypeOptions,
+      defaultPointType,
+    }));
+  });
+
+  // Rows with several options copy the picked one, else the route's default,
+  // else empty
+  const pointTypeOf = (row: PointRow) =>
+    row.pointTypeOptions.length > 1
+      ? (pointTypeChoices[row.key] ?? row.defaultPointType ?? '')
+      : (row.pointTypeOptions[0] ?? '');
+
+  const copyPointTable = async () => {
+    const lines = [
+      POINT_TABLE_HEADERS,
+      ...pointRows.map(row => [row.dock, row.flightType, row.route, row.point, pointTypeOf(row)]),
+    ].map(cells => cells.join('\t'));
+
+    try {
+      await navigator.clipboard.writeText(lines.join('\n'));
+      showToast('Table copied', `${pointRows.length} rows`, { type: 'success', duration: 2000 });
+    } catch (err) {
+      showToast('Could not copy table', String(err), { type: 'error' });
+    }
+  };
 
   const addLog = (message: string, failed = false) =>
     setLog(prev => [{ at: Date.now(), message, failed }, ...prev].slice(0, 100));
@@ -313,6 +443,42 @@ export function UploadTab({ orgId, projectId, routes, device, usingFutureDock, h
             ))}
           </tbody>
         </table>
+
+        <h4 style={{ marginTop: 32 }}>Relations</h4>
+        <table className="report-table">
+          <thead>
+            <tr>{POINT_TABLE_HEADERS.map(header => <th key={header}>{header}</th>)}</tr>
+          </thead>
+          <tbody>
+            {pointRows.map(row => (
+              <tr key={row.key}>
+                <td>{row.dock || '—'}</td>
+                <td>{row.flightType || '—'}</td>
+                <td>{row.route}</td>
+                <td>{row.point}</td>
+                <td>
+                  {row.pointTypeOptions.length > 1 ? (
+                    <select
+                      value={pointTypeOf(row)}
+                      onChange={e => setPointTypeChoices(prev => ({ ...prev, [row.key]: e.target.value }))}
+                    >
+                      <option value="">—</option>
+                      {row.pointTypeOptions.map(option => (
+                        <option key={option} value={option}>{option}</option>
+                      ))}
+                    </select>
+                  ) : (
+                    row.pointTypeOptions[0] ?? '—'
+                  )}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+
+        <div style={{ marginTop: 12, marginBottom: 32 }}>
+          <Button variant="outline" onClick={copyPointTable}>Copy table</Button>
+        </div>
 
         <h4>Upload log</h4>
         {log.length === 0 && <p className="optimization-hint">Nothing uploaded yet.</p>}

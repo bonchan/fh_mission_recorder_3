@@ -309,6 +309,9 @@ export interface Waypoint {
   actionGroup: any | null;
   imageId?: string | null;
   tagIds?: string[];
+  // When set on a picture waypoint, the gimbal is rotated to this pitch after
+  // the shot. Only the flight-planning upload sets it.
+  pitchAfterPicture?: number;
 }
 
 export type MissionMap = Record<string, Mission[]>;

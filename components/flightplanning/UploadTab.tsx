@@ -146,7 +146,12 @@ function toFutureDockDevice(template: DockTemplate, home: HomePoint, projectId: 
   };
 }
 
-const toZenithalWaypoint = (latitude: number, longitude: number, isStop: boolean): Waypoint => ({
+const toZenithalWaypoint = (
+  latitude: number,
+  longitude: number,
+  isStop: boolean,
+  pitchAfterPicture?: number
+): Waypoint => ({
   id: crypto.randomUUID(),
   latitude,
   longitude,
@@ -161,11 +166,12 @@ const toZenithalWaypoint = (latitude: number, longitude: number, isStop: boolean
   // Detour vertices are there to steer around a no-fly zone, not to shoot
   type: isStop ? 'picture' : 'default',
   actionGroup: null,
+  pitchAfterPicture: isStop ? pitchAfterPicture : undefined,
 });
 
 // Uses the avoidance path when one has been computed, so detours survive the
 // upload; otherwise it's just the stops.
-function toWaypoints(route: GeneratedRoute): Waypoint[] {
+function toWaypoints(route: GeneratedRoute, pitchAfterPicture?: number): Waypoint[] {
   const isStop = (lon: number, lat: number) =>
     route.points.some(stop => stop.longitude === lon && stop.latitude === lat);
 
@@ -173,10 +179,12 @@ function toWaypoints(route: GeneratedRoute): Waypoint[] {
     // path runs home -> ... -> home, and the drone takes off from its dock
     return route.path
       .slice(1, -1)
-      .map(([lon, lat]) => toZenithalWaypoint(lat, lon, isStop(lon, lat)));
+      .map(([lon, lat]) => toZenithalWaypoint(lat, lon, isStop(lon, lat), pitchAfterPicture));
   }
 
-  return route.points.map((stop: RouteStop) => toZenithalWaypoint(stop.latitude, stop.longitude, true));
+  return route.points.map((stop: RouteStop) =>
+    toZenithalWaypoint(stop.latitude, stop.longitude, true, pitchAfterPicture)
+  );
 }
 
 export function UploadTab({ orgId, projectId, routes, device, usingFutureDock, homePoint }: UploadTabProps) {
@@ -190,6 +198,9 @@ export function UploadTab({ orgId, projectId, routes, device, usingFutureDock, h
   const [log, setLog] = useState<LogEntry[]>([]);
   // Point type picked in the combo, for rows whose code allows more than one
   const [pointTypeChoices, setPointTypeChoices] = useState<Record<string, string>>({});
+  // Extra gimbal move appended after each picture, for these uploads only
+  const [pitchAfterEnabled, setPitchAfterEnabled] = useState(true);
+  const [pitchAfter, setPitchAfter] = useState(-30);
   const { showToast } = useToast();
 
   const template = DOCK_TEMPLATES.find(candidate => candidate.id === dockTemplateId) || DOCK_TEMPLATES[0];
@@ -267,7 +278,7 @@ export function UploadTab({ orgId, projectId, routes, device, usingFutureDock, h
       fhUploadDate: Date.now(),
       imageFormat: [ImageFormat.VISIBLE],
       missionType: MissionType.ZENITHAL,
-      waypoints: toWaypoints(route),
+      waypoints: toWaypoints(route, pitchAfterEnabled ? pitchAfter : undefined),
     };
 
     const ok = await uploadMission(mission);
@@ -336,6 +347,30 @@ export function UploadTab({ orgId, projectId, routes, device, usingFutureDock, h
               value={prefix}
               placeholder={DEFAULT_PREFIX}
               onChange={e => setPrefix(e.target.value)}
+            />
+          </div>
+
+          <div className="upload-field">
+            <label title="Adds a gimbal rotation after every picture in these uploads">
+              <input
+                type="checkbox"
+                checked={pitchAfterEnabled}
+                onChange={e => setPitchAfterEnabled(e.target.checked)}
+              />
+              {' '}Pitch after picture
+            </label>
+            <input
+              type="number"
+              min={-90}
+              max={30}
+              step={1}
+              style={{ width: 125 }}
+              value={pitchAfter}
+              disabled={!pitchAfterEnabled}
+              onChange={e => {
+                const value = Number(e.target.value);
+                if (Number.isFinite(value)) setPitchAfter(Math.max(-90, Math.min(30, value)));
+              }}
             />
           </div>
 

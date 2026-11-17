@@ -126,6 +126,18 @@ export const transformWaypointsForExport = (waypoints: Waypoint[], payloadPositi
                     focalLength: getFocalLengthFromZoom(1),
                 }
             });
+
+            if (wp.pitchAfterPicture !== undefined) {
+                actions.push({
+                    actionId: actionId++,
+                    actionActuatorFunc: "gimbalRotate",
+                    actionActuatorFuncParam: {
+                        gimbalRotateMode: "absoluteAngle",
+                        gimbalPitchRotateEnable: 1,
+                        gimbalPitchRotateAngle: wp.pitchAfterPicture,
+                    }
+                });
+            }
         }
 
         if (wp.hoverTime > 0) {

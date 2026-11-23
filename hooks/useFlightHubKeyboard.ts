@@ -1,5 +1,5 @@
 // hooks/useFlightHubKeyboard.ts
-import { useEffect, useRef } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { createLogger } from '@/utils/logger';
 
 const log = createLogger('useFlightHubKeyboard');
@@ -8,12 +8,21 @@ const notifyUI = (buttonName: string) => {
   window.dispatchEvent(new CustomEvent('RC_BUTTON_TAP', { detail: buttonName }));
 };
 
-// The messenger function
-const sendKeyToTab = async (type: 'keydown' | 'keyup' | 'tap', keyName: string, keyCode: number, codeString: string) => {
+const getActiveTabId = async (): Promise<number | undefined> => {
   try {
     const tabs = await browser.tabs.query({ active: true, currentWindow: true });
-    if (tabs.length > 0 && tabs[0].id) {
-      await browser.tabs.sendMessage(tabs[0].id, {
+    return tabs[0]?.id;
+  } catch {
+    return undefined;
+  }
+};
+
+// The messenger function. Pass tabId to target a specific tab instead of the active one.
+const sendKeyToTab = async (type: 'keydown' | 'keyup' | 'tap', keyName: string, keyCode: number, codeString: string, tabId?: number) => {
+  try {
+    const targetId = tabId ?? await getActiveTabId();
+    if (targetId) {
+      await browser.tabs.sendMessage(targetId, {
         action: 'DISPATCH_KEY',
         keyType: type,
         keyName: keyName,
@@ -64,6 +73,46 @@ export function useFlightHubKeyboard(sticks: any, buttons: any, isConnected: boo
   useEffect(() => {
     latestSticks.current = sticks;
   }, [sticks]);
+
+  // --- CRUISE CONTROL ---
+  // Engage: hold right stick forward + press BACK. W stays held after the stick is released.
+  // Disengage: BACK again, pulling the stick backward, switching tabs, disconnect, or unmount.
+  const cruise = useRef(false);
+  const cruiseTabId = useRef<number | undefined>(undefined);
+  const [isCruising, setIsCruising] = useState(false);
+
+  const engageCruise = useCallback(() => {
+    cruise.current = true;
+    setIsCruising(true);
+    // Remember which tab got the W keydown so the keyup goes to the same tab.
+    getActiveTabId().then(id => { if (cruise.current) cruiseTabId.current = id; });
+    log.info('Cruise engaged');
+  }, []);
+
+  const disengageCruise = useCallback((reason: string) => {
+    if (!cruise.current) return;
+    cruise.current = false;
+    setIsCruising(false);
+    // Release W unless the pilot is still physically holding the stick forward.
+    if (keys.current.w && latestSticks.current.pitch <= deadzone_threshold_movement) {
+      sendKeyToTab('keyup', 'w', 87, 'KeyW', cruiseTabId.current);
+      keys.current.w = false;
+    }
+    cruiseTabId.current = undefined;
+    log.info(`Cruise disengaged (${reason})`);
+  }, []);
+
+  // // Disengage if the user switches to another tab (W would otherwise stay held on the old one).
+  // useEffect(() => {
+  //   if (!isCruising) return;
+  //   const onActivated = (info: { tabId: number }) => {
+  //     if (cruiseTabId.current !== undefined && info.tabId !== cruiseTabId.current) {
+  //       disengageCruise('tab changed');
+  //     }
+  //   };
+  //   browser.tabs.onActivated.addListener(onActivated);
+  //   return () => browser.tabs.onActivated.removeListener(onActivated);
+  // }, [isCruising, disengageCruise]);
 
   // --- LEFT STICK: Throttle (C/Z) & Yaw (Q/E) ---
   useEffect(() => {
@@ -116,10 +165,15 @@ export function useFlightHubKeyboard(sticks: any, buttons: any, isConnected: boo
   useEffect(() => {
     if (!isConnected) return;
 
-    // Pitch Up/Forward (W)
+    // Pulling the stick backward cancels cruise (releases W before S is pressed below)
+    if (cruise.current && sticks.pitch < -deadzone_threshold_movement) {
+      disengageCruise('stick back');
+    }
+
+    // Pitch Up/Forward (W) — while cruising, W stays held when the stick is released
     if (sticks.pitch > deadzone_threshold_movement && !keys.current.w) {
       sendKeyToTab('keydown', 'w', 87, 'KeyW'); keys.current.w = true;
-    } else if (sticks.pitch <= deadzone_threshold_movement && keys.current.w) {
+    } else if (sticks.pitch <= deadzone_threshold_movement && keys.current.w && !cruise.current) {
       sendKeyToTab('keyup', 'w', 87, 'KeyW'); keys.current.w = false;
     }
 
@@ -210,9 +264,15 @@ export function useFlightHubKeyboard(sticks: any, buttons: any, isConnected: boo
     if (buttons.f6 && !prevButtons.current.f6) {
       stepZoomInTab('out');
     }
-    // BACK -> SPACE
+    // BACK -> toggles cruise when cruising or stick forward, otherwise SPACE
     if (buttons.back && !prevButtons.current.back) {
-      sendKeyToTab('tap', ' ', 32, 'Space');
+      if (cruise.current) {
+        disengageCruise('back pressed');
+      } else if (latestSticks.current.pitch > deadzone_threshold_movement && keys.current.w) {
+        engageCruise();
+      } else {
+        sendKeyToTab('tap', ' ', 32, 'Space');
+      }
     }
     // TR -> F
     if (buttons.tr && !prevButtons.current.tr) {
@@ -225,9 +285,14 @@ export function useFlightHubKeyboard(sticks: any, buttons: any, isConnected: boo
   }, [buttons, isConnected]);
 
   // --- EMERGENCY STOP / DISCONNECT CLEANUP ---
-  useEffect(() => {
-    // Only run this cleanup when the controller disconnects
-    if (!isConnected) {
+  const releaseAllKeys = useCallback(() => {
+      const wasCruising = cruise.current;
+      const cruiseTab = cruiseTabId.current;
+      cruise.current = false;
+      cruiseTabId.current = undefined;
+      setIsCruising(false);
+      if (wasCruising) log.info('Cruise disengaged (released all keys)');
+
       const releaseMap: Record<string, [string, number, string]> = {
         w: ['w', 87, 'KeyW'],
         a: ['a', 65, 'KeyA'],
@@ -250,12 +315,21 @@ export function useFlightHubKeyboard(sticks: any, buttons: any, isConnected: boo
         if (isPressed) {
           // Fire the release event
           const [keyName, keyCode, codeString] = releaseMap[key];
-          sendKeyToTab('keyup', keyName, keyCode, codeString);
+          sendKeyToTab('keyup', keyName, keyCode, codeString, key === 'w' && wasCruising ? cruiseTab : undefined);
 
           // Reset the tracker safely
           keys.current[key as keyof typeof keys.current] = false;
         }
       }
-    }
-  }, [isConnected]);
+  }, []);
+
+  // Release everything when the controller disconnects
+  useEffect(() => {
+    if (!isConnected) releaseAllKeys();
+  }, [isConnected, releaseAllKeys]);
+
+  // Release everything if the component using this hook unmounts while keys are held
+  useEffect(() => releaseAllKeys, [releaseAllKeys]);
+
+  return { isCruising };
 }

@@ -43,7 +43,16 @@ export default function VisualController({
   const { showToast } = useToast()
   const isMounted = useRef(false);
 
-  useFlightHubKeyboard(sticks, buttons, isConnected);
+  const { isCruising } = useFlightHubKeyboard(sticks, buttons, isConnected);
+  const cruiseMounted = useRef(false);
+
+  useEffect(() => {
+    if (!cruiseMounted.current) {
+      cruiseMounted.current = true;
+      return;
+    }
+    showToast('Cruise', isCruising ? 'Cruise ON — press BACK to stop' : 'Cruise OFF', { type: isCruising ? 'success' : 'info' });
+  }, [isCruising]);
 
   const touchX = touch.active ? touch.x : 0;
   const touchY = touch.active ? touch.y : 0;
@@ -234,6 +243,10 @@ export default function VisualController({
               )}
 
             </div>
+          )}
+
+          {isCruising && (
+            <div className="cruise-indicator">CRUISE ON — press BACK to stop</div>
           )}
 
           <div style={{ display: 'flex', gap: '8px', width: '100%' }}>

@@ -77,9 +77,9 @@ duplicate.
    folder. Nothing is selected or drawn.
 3. **Rules.** Add, edit, reorder and delete rules by picking folder, field and values from the loaded file. Show how many
    points each one matches. Import and export `rules.json`, check it on import, save to `browser.storage.local`.
-4. **Polygons.** On the Filter tab, a folder tree like `Wells.tsx`, listing every polygon except no-fly zones. Look in both
+4. **Polygons.** On the Filter tab, a folder tree like `Wells.tsx`, listing every polygon except no-fly zones, from two
    places: annotation polygons (`getAnnotationGroups`, raw, because `buildAnnotationTree` drops them) and flight areas
-   whose type isn't no-fly. Confirm with the user which one holds the drone areas.
+   whose type isn't no-fly. The drone areas are annotations. Flight areas aren't used today, but stay listed in case.
 5. **Filter.** Polygon + rules -> points on the map and in a list grouped by rule, with a separate list of removed
    duplicates. Use a canvas renderer on the map.
 6. **Export** a KML with one folder per rule. Check that it imports correctly into FlightHub.

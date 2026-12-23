@@ -1,7 +1,12 @@
 import Button from '@/components/ui/Button';
+import SearchInput from '@/components/ui/SearchInput';
 import { LoadedPolygons } from '@/hooks/useDronePolygons';
-import { filterByPrefix, listPolygons, PolygonSource } from '@/utils/dronePolygons';
-import { DronePolygon, PolygonFolder } from '@/utils/interfaces';
+import { filterPolygons, isShapeShown, listPolygons, PolygonFilter, PolygonSource } from '@/utils/dronePolygons';
+import { DronePolygon, PolygonFolder, ShownShapes } from '@/utils/interfaces';
+import { useState } from 'react';
+
+// With fewer characters almost every name matches
+const MIN_SEARCH_LENGTH = 3;
 
 interface PolygonListProps {
   // Null until the first load ends
@@ -9,17 +14,30 @@ interface PolygonListProps {
   isLoading: boolean;
   onReload: () => void;
   prefix: string;
+  shapes: ShownShapes;
+  onShapesChange: (shapes: ShownShapes) => void;
   selectedId: string | null;
   onSelect: (id: string) => void;
 }
 
 /** Every polygon in the project, to pick the area of one drone. */
-export function PolygonList({ polygons, isLoading, onReload, prefix, selectedId, onSelect }: PolygonListProps) {
+export function PolygonList({
+  polygons, isLoading, onReload, prefix, shapes, onShapesChange, selectedId, onSelect,
+}: PolygonListProps) {
+  const [query, setQuery] = useState('');
+
+  const search = query.trim().length >= MIN_SEARCH_LENGTH ? query.trim() : '';
+  const filter: PolygonFilter = { shapes, prefix, search };
+
   return (
     <>
       <div className="panel-header">
         <h2>Polygons</h2>
         <Button variant="outline" width="auto" isLoading={isLoading} onClick={onReload}>Refresh</Button>
+      </div>
+
+      <div className="polygon-search">
+        <SearchInput onSearch={setQuery} placeholder="Search by name, 3 letters or more" width="100%" />
       </div>
 
       <div className="polygon-list">
@@ -29,10 +47,30 @@ export function PolygonList({ polygons, isLoading, onReload, prefix, selectedId,
             {prefix.trim() && (
               <p className="rule-hint">Only names that start with "{prefix.trim()}". Change it in the Rules tab.</p>
             )}
-            <Source title="Annotations" source={polygons.annotations} {...{ prefix, selectedId, onSelect }} />
-            <Source title="Flight areas" source={polygons.flightAreas} {...{ prefix, selectedId, onSelect }} />
+            <Source title="Annotations" source={polygons.annotations} {...{ filter, selectedId, onSelect }} />
+            <Source title="Flight areas" source={polygons.flightAreas} {...{ filter, selectedId, onSelect }} />
           </>
         )}
+      </div>
+
+      <div className="shape-options">
+        Show
+        <label>
+          <input
+            type="checkbox"
+            checked={shapes.polygons}
+            onChange={event => onShapesChange({ ...shapes, polygons: event.target.checked })}
+          />
+          Polygons
+        </label>
+        <label>
+          <input
+            type="checkbox"
+            checked={shapes.circles}
+            onChange={event => onShapesChange({ ...shapes, circles: event.target.checked })}
+          />
+          Circles
+        </label>
       </div>
     </>
   );
@@ -41,12 +79,12 @@ export function PolygonList({ polygons, isLoading, onReload, prefix, selectedId,
 interface SourceProps {
   title: string;
   source: PolygonSource | null;
-  prefix: string;
+  filter: PolygonFilter;
   selectedId: string | null;
   onSelect: (id: string) => void;
 }
 
-function Source({ title, source, prefix, selectedId, onSelect }: SourceProps) {
+function Source({ title, source, filter, selectedId, onSelect }: SourceProps) {
   if (!source) {
     return (
       <section>
@@ -59,8 +97,10 @@ function Source({ title, source, prefix, selectedId, onSelect }: SourceProps) {
     );
   }
 
-  const total = listPolygons(source.root).length;
-  const visible = filterByPrefix(source.root, prefix);
+  const all = listPolygons(source.root);
+  const total = all.length;
+  const isEveryShapeHidden = !all.some(polygon => isShapeShown(polygon, filter.shapes));
+  const visible = filterPolygons(source.root, filter);
   const visibleCount = listPolygons(visible).length;
 
   return (
@@ -70,7 +110,12 @@ function Source({ title, source, prefix, selectedId, onSelect }: SourceProps) {
         <span className="tree-meta">{visibleCount === total ? total : `${visibleCount} of ${total}`}</span>
       </h3>
       {total === 0 && <p className="rule-hint">No polygons here. If there should be, check that you are logged in to FlightHub.</p>}
-      {total > 0 && visibleCount === 0 && <p className="rule-hint">None of the names start that way.</p>}
+      {total > 0 && visibleCount === 0 && (
+        <p className="rule-hint">
+          {isEveryShapeHidden && 'All hidden by the options at the bottom.'}
+          {!isEveryShapeHidden && (filter.search ? 'Nothing found.' : 'None of the names start that way.')}
+        </p>
+      )}
       <FolderContent folder={visible} selectedId={selectedId} onSelect={onSelect} />
       {source.unreadableCount > 0 && (
         <p className="file-warning">Left out because their shape could not be read: {source.unreadableCount}</p>

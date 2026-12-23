@@ -430,9 +430,17 @@ export interface DronePolygon {
   color: string;
   // Type and status of a flight area. Empty for annotations.
   note: string;
+  // Drawn as a circle in FlightHub. Its rings are an approximation.
+  isCircle: boolean;
   // Closed, [lon, lat], the first one is the outline and the rest are holes
   rings: number[][][];
   areaKm2: number;
+}
+
+/** Which shapes the polygon list shows. */
+export interface ShownShapes {
+  polygons: boolean;
+  circles: boolean;
 }
 
 export interface PolygonFolder {

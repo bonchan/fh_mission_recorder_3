@@ -1,4 +1,5 @@
 import SearchInput from '@/components/ui/SearchInput';
+import { matchesSearch } from '@/utils/search';
 import { useMemo, useState } from 'react';
 
 const MAX_OPTIONS_SHOWN = 100;
@@ -10,11 +11,6 @@ interface OptionPickerProps {
   selected: string[];
   onChange: (selected: string[]) => void;
   searchPlaceholder: string;
-}
-
-// Lets "bateria" find "Batería"
-function simplify(text: string): string {
-  return text.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
 }
 
 /** A searchable checklist. Selected options that the file doesn't have stay in it, marked. */
@@ -32,7 +28,7 @@ export function OptionPicker({ options, selected, onChange, searchPlaceholder }:
       .map(value => ({ value, isMissing: options !== null && !known.has(value) }));
   }, [options, pinned, selected]);
 
-  const matches = query ? rows.filter(row => simplify(row.value).includes(simplify(query))) : rows;
+  const matches = query ? rows.filter(row => matchesSearch(row.value, query)) : rows;
   const hiddenCount = matches.length - MAX_OPTIONS_SHOWN;
 
   const toggle = (value: string) => {

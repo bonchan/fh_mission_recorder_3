@@ -530,6 +530,30 @@
   border: none;
 }
 
+/* Above the list, so it stays in view while the list scrolls */
+.polygon-search {
+  padding: 0 16px 8px;
+}
+
+/* Below the list, so it stays in view while the list scrolls */
+.shape-options {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 12px 16px;
+  border-top: 1px solid #222;
+  color: #888;
+  color-scheme: dark;
+}
+
+.shape-options label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: #ccc;
+  cursor: pointer;
+}
+
 .polygon-folder {
   margin: 0;
   padding: 0;
@@ -654,12 +678,6 @@
 /* Details of the selected point */
 .point-details .rule-details {
   margin: 4px 0 0;
-}
-
-.closest-row {
-  display: flex;
-  align-items: center;
-  gap: 8px;
 }
 
 .field-table {

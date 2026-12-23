@@ -3,9 +3,10 @@ import { MapFocus, PointsMap } from '@/components/annotationmanager/PointsMap';
 import { PolygonList } from '@/components/annotationmanager/PolygonList';
 import { ResultList } from '@/components/annotationmanager/ResultList';
 import { useDronePolygons } from '@/hooks/useDronePolygons';
+import { useShownShapes } from '@/hooks/useShownShapes';
 import { evaluateRules, findMatch } from '@/utils/annotationRules';
 import { downloadText } from '@/utils/download';
-import { findGroupsInside, listPolygons } from '@/utils/dronePolygons';
+import { findGroupsInside, isShapeShown, listPolygons } from '@/utils/dronePolygons';
 import { AnnotationRuleSet, KmzPoint } from '@/utils/interfaces';
 import { buildKmlFileName, buildPointsKml } from '@/utils/kmlExport';
 import { useCallback, useMemo, useState } from 'react';
@@ -24,16 +25,20 @@ const NO_RULES: AnnotationRuleSet['rules'] = [];
 
 export function FilterTab({ orgId, projectId, sourceTabId, groups, ruleSet }: FilterTabProps) {
   const { polygons, isLoading, reload } = useDronePolygons(orgId, projectId, sourceTabId);
+  const { shapes, saveShapes } = useShownShapes();
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [focus, setFocus] = useState<MapFocus | null>(null);
 
   const rules = ruleSet?.rules ?? NO_RULES;
 
-  // Looked up again after each refresh, so a polygon deleted in FlightHub is dropped
+  // Looked up again after each refresh, so a polygon deleted in FlightHub is dropped.
+  // One whose shape is hidden is dropped too.
   const selected = useMemo(() => {
     const roots = [polygons?.annotations?.root, polygons?.flightAreas?.root];
-    return roots.flatMap(root => (root ? listPolygons(root) : [])).find(polygon => polygon.id === selectedId);
-  }, [polygons, selectedId]);
+    return roots
+      .flatMap(root => (root ? listPolygons(root) : []))
+      .find(polygon => polygon.id === selectedId && isShapeShown(polygon, shapes));
+  }, [polygons, selectedId, shapes]);
 
   const groupsInside = useMemo(
     () => (groups && selected ? findGroupsInside(groups, selected) : null),
@@ -75,6 +80,8 @@ export function FilterTab({ orgId, projectId, sourceTabId, groups, ruleSet }: Fi
           isLoading={isLoading}
           onReload={reload}
           prefix={ruleSet?.polygonPrefix ?? ''}
+          shapes={shapes}
+          onShapesChange={saveShapes}
           selectedId={selectedId}
           onSelect={selectPolygon}
         />
@@ -111,7 +118,7 @@ export function FilterTab({ orgId, projectId, sourceTabId, groups, ruleSet }: Fi
           </section>
           <section className="details-panel">
             {evaluation && selectedPoint ? (
-              <PointDetails selected={selectedPoint} rules={rules} evaluation={evaluation} onSelect={selectPoint} />
+              <PointDetails selected={selectedPoint} rules={rules} />
             ) : (
               <p className="tab-placeholder">Click a point on the map or in the list to see its information.</p>
             )}

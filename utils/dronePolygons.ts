@@ -1,7 +1,8 @@
 import * as turf from '@turf/turf';
 import { flightAreaCentre, flightAreaRings } from '@/utils/flightAreas';
-import { AnnotationGroupNode, AnnotationGroupRaw, DronePolygon, FlightArea, KmzPoint, PolygonFolder } from '@/utils/interfaces';
+import { AnnotationGroupNode, AnnotationGroupRaw, DronePolygon, FlightArea, KmzPoint, PolygonFolder, ShownShapes } from '@/utils/interfaces';
 import { buildAnnotationTree } from '@/utils/mapper';
+import { matchesSearch } from '@/utils/search';
 
 // Finds every polygon that could be a drone's area. FlightHub has two places for
 // them: annotations, in folders, and flight areas, in a flat list.
@@ -41,7 +42,7 @@ function toDronePolygon(
     const rings = toRings(geometry);
     if (!rings) return null;
     const areaKm2 = turf.area(turf.polygon(rings)) / 1e6;
-    return Number.isFinite(areaKm2) ? { ...parts, rings, areaKm2 } : null;
+    return Number.isFinite(areaKm2) ? { ...parts, isCircle: geometry.radius != null, rings, areaKm2 } : null;
   } catch {
     return null;
   }
@@ -124,15 +125,31 @@ export function findGroupsInside(groups: KmzPoint[][], polygon: DronePolygon): K
   return groups.filter(([{ longitude, latitude }]) => turf.booleanPointInPolygon([longitude, latitude], shape));
 }
 
-/** Keeps the polygons whose name starts with the prefix, and drops folders left empty. */
-export function filterByPrefix(folder: PolygonFolder, prefix: string): PolygonFolder {
-  const start = prefix.trim().toLowerCase();
+export function isShapeShown(polygon: DronePolygon, shapes: ShownShapes): boolean {
+  return polygon.isCircle ? shapes.circles : shapes.polygons;
+}
+
+export interface PolygonFilter {
+  shapes: ShownShapes;
+  // What the name has to start with
+  prefix: string;
+  // What the name has to contain
+  search: string;
+}
+
+/** Keeps the polygons that pass the whole filter, and drops folders left empty. */
+export function filterPolygons(folder: PolygonFolder, filter: PolygonFilter): PolygonFolder {
+  const start = filter.prefix.trim().toLowerCase();
 
   return {
     ...folder,
-    polygons: folder.polygons.filter(polygon => polygon.name.trim().toLowerCase().startsWith(start)),
+    polygons: folder.polygons.filter(
+      polygon => isShapeShown(polygon, filter.shapes)
+        && polygon.name.trim().toLowerCase().startsWith(start)
+        && matchesSearch(polygon.name, filter.search)
+    ),
     children: folder.children
-      .map(child => filterByPrefix(child, prefix))
+      .map(child => filterPolygons(child, filter))
       .filter(child => child.polygons.length > 0 || child.children.length > 0),
   };
 }

@@ -1,6 +1,6 @@
 import * as turf from '@turf/turf';
 import { flightAreaCentre, flightAreaRings } from '@/utils/flightAreas';
-import { AnnotationGroupNode, AnnotationGroupRaw, DronePolygon, FlightArea, PolygonFolder } from '@/utils/interfaces';
+import { AnnotationGroupNode, AnnotationGroupRaw, DronePolygon, FlightArea, KmzPoint, PolygonFolder } from '@/utils/interfaces';
 import { buildAnnotationTree } from '@/utils/mapper';
 
 // Finds every polygon that could be a drone's area. FlightHub has two places for
@@ -114,6 +114,14 @@ export function findFlightAreaPolygons(areas: FlightArea[]): PolygonSource {
 /** Polygons of a folder and everything below it. */
 export function listPolygons(folder: PolygonFolder): DronePolygon[] {
   return [...folder.polygons, ...folder.children.flatMap(listPolygons)];
+}
+
+/** Groups of copies inside a polygon. The copies share their location, so the first one decides. */
+export function findGroupsInside(groups: KmzPoint[][], polygon: DronePolygon): KmzPoint[][] {
+  const shape = turf.polygon(polygon.rings);
+  // Lets turf skip far away points without checking every side
+  shape.bbox = turf.bbox(shape);
+  return groups.filter(([{ longitude, latitude }]) => turf.booleanPointInPolygon([longitude, latitude], shape));
 }
 
 /** Keeps the polygons whose name starts with the prefix, and drops folders left empty. */

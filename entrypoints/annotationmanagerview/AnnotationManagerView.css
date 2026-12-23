@@ -475,8 +475,9 @@
   font-size: 13px;
 }
 
-.polygon-panel {
-  width: 420px;
+.polygon-panel,
+.result-panel {
+  width: 340px;
   flex-shrink: 0;
   display: flex;
   flex-direction: column;
@@ -484,7 +485,20 @@
   border-right: 1px solid #222;
 }
 
-.polygon-list {
+.map-panel {
+  flex: 1;
+  min-width: 0;
+  /* Keeps Leaflet's high z-indexes below the messages */
+  isolation: isolate;
+}
+
+.points-map {
+  height: 100%;
+  width: 100%;
+}
+
+.polygon-list,
+.result-list {
   flex: 1;
   min-height: 0;
   overflow-y: auto;
@@ -540,4 +554,44 @@
 .polygon-row.selected {
   background: #262626;
   color: #fff;
+}
+
+.result-groups {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.result-duplicates {
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px solid #222;
+}
+
+.result-swatch {
+  display: inline-block;
+  margin-right: 8px;
+}
+
+.result-row {
+  display: block;
+  width: 100%;
+  padding: 3px 0;
+  background: transparent;
+  border: none;
+  color: #ccc;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.result-row:hover {
+  background: #1a1a1a;
+  color: #fff;
+}
+
+.result-note {
+  display: block;
+  font-size: 12px;
+  color: #888;
 }

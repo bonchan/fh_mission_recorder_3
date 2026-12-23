@@ -34,9 +34,16 @@ export function groupCopies(points: KmzPoint[]): KmzPoint[][] {
   return [...groups.values()];
 }
 
+export interface RuleMatch {
+  // The first copy that matches the rule
+  point: KmzPoint;
+  // The other copies of the same point, which are removed
+  copies: KmzPoint[];
+}
+
 export interface RuleResult {
-  // One point per group of copies: the first copy that matches the rule
-  points: KmzPoint[];
+  // One per group of copies
+  matches: RuleMatch[];
   // Points that also match this rule but went to one above it
   takenCount: number;
 }
@@ -50,18 +57,18 @@ export interface RuleEvaluation {
 
 /** Gives each group of copies to the first rule that matches any of them. */
 export function evaluateRules(groups: KmzPoint[][], rules: AnnotationRule[]): RuleEvaluation {
-  const results: RuleResult[] = rules.map(() => ({ points: [], takenCount: 0 }));
+  const results: RuleResult[] = rules.map(() => ({ matches: [], takenCount: 0 }));
   let leftOutCount = 0;
 
-  for (const copies of groups) {
+  for (const group of groups) {
     let isTaken = false;
 
     rules.forEach((rule, index) => {
-      const match = copies.find(point => matchesRule(point, rule));
-      if (!match) return;
+      const point = group.find(copy => matchesRule(copy, rule));
+      if (!point) return;
 
       if (isTaken) results[index].takenCount++;
-      else results[index].points.push(match);
+      else results[index].matches.push({ point, copies: group.filter(copy => copy !== point) });
       isTaken = true;
     });
 

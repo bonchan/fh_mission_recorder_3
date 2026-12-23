@@ -5,13 +5,13 @@ import React, { useMemo, useState } from 'react';
 const MAX_VALUES_SHOWN = 50;
 
 interface ExpandableProps {
-  label: string;
+  label: React.ReactNode;
   meta: string;
   children: React.ReactNode;
 }
 
 // The content is only created while open, so closed rows cost nothing
-function Expandable({ label, meta, children }: ExpandableProps) {
+export function Expandable({ label, meta, children }: ExpandableProps) {
   const [isOpen, setIsOpen] = useState(false);
 
   return (

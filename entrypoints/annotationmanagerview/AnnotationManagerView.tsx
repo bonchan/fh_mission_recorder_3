@@ -1,8 +1,9 @@
 import { FilterTab } from '@/components/annotationmanager/FilterTab';
 import { RulesTab } from '@/components/annotationmanager/RulesTab';
 import { useAnnotationRules } from '@/hooks/useAnnotationRules';
+import { groupCopies } from '@/utils/annotationRules';
 import { KmzData } from '@/utils/interfaces';
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import './AnnotationManagerView.css';
 
 type TabId = 'rules' | 'filter';
@@ -18,6 +19,7 @@ export function AnnotationManagerView() {
 
   // Shared by both tabs, and only in memory: reloading the page drops it
   const [kmzData, setKmzData] = useState<KmzData | null>(null);
+  const groups = useMemo(() => (kmzData ? groupCopies(kmzData.points) : null), [kmzData]);
 
   const { ruleSet, unreadable, isSaveFailing, saveRuleSet } = useAnnotationRules();
 
@@ -49,6 +51,7 @@ export function AnnotationManagerView() {
         <div className="tab-pane" hidden={activeTab !== 'rules'}>
           <RulesTab
             kmzData={kmzData}
+            groups={groups}
             onLoad={setKmzData}
             ruleSet={ruleSet}
             unreadable={unreadable}
@@ -62,7 +65,8 @@ export function AnnotationManagerView() {
             orgId={orgId}
             projectId={projectId}
             sourceTabId={sourceTabId}
-            polygonPrefix={ruleSet?.polygonPrefix ?? ''}
+            groups={groups}
+            ruleSet={ruleSet}
           />
         </div>
       </main>

@@ -2,7 +2,7 @@ import { FolderList } from '@/components/annotationmanager/FolderList';
 import { RuleDraft, RulesPanel } from '@/components/annotationmanager/RulesPanel';
 import Button from '@/components/ui/Button';
 import { UnreadableRules } from '@/hooks/useAnnotationRules';
-import { AnnotationRule, AnnotationRuleSet, KmzData } from '@/utils/interfaces';
+import { AnnotationRule, AnnotationRuleSet, KmzData, KmzPoint } from '@/utils/interfaces';
 import { KmzReadError, readKmzPoints } from '@/utils/kmzReader';
 import { createLogger } from '@/utils/logger';
 import React, { useRef, useState } from 'react';
@@ -14,6 +14,7 @@ const RULE_COLORS = ['#2D8CF0', '#19BE6B', '#FF9900', '#E23C39', '#B620E0', '#00
 
 interface RulesTabProps {
   kmzData: KmzData | null;
+  groups: KmzPoint[][] | null;
   onLoad: (data: KmzData) => void;
   ruleSet: AnnotationRuleSet | null;
   unreadable: UnreadableRules | null;
@@ -21,7 +22,7 @@ interface RulesTabProps {
   onRuleSetChange: (ruleSet: AnnotationRuleSet) => void;
 }
 
-export function RulesTab({ kmzData, onLoad, ruleSet, unreadable, isSaveFailing, onRuleSetChange }: RulesTabProps) {
+export function RulesTab({ kmzData, groups, onLoad, ruleSet, unreadable, isSaveFailing, onRuleSetChange }: RulesTabProps) {
   const inputRef = useRef<HTMLInputElement>(null);
   const [loading, setLoading] = useState<{ fileName: string; percent: number } | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -103,6 +104,7 @@ export function RulesTab({ kmzData, onLoad, ruleSet, unreadable, isSaveFailing, 
       <div className="rules-split">
         <RulesPanel
           kmzData={kmzData}
+          groups={groups}
           ruleSet={ruleSet}
           unreadable={unreadable}
           isSaveFailing={isSaveFailing}

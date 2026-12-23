@@ -2,8 +2,8 @@ import { RuleEditor } from '@/components/annotationmanager/RuleEditor';
 import { RuleTransfer } from '@/components/annotationmanager/RuleTransfer';
 import Button from '@/components/ui/Button';
 import { UnreadableRules } from '@/hooks/useAnnotationRules';
-import { evaluateRules, findMissingParts, groupCopies, MissingParts, RuleResult } from '@/utils/annotationRules';
-import { AnnotationRule, AnnotationRuleSet, KmzData } from '@/utils/interfaces';
+import { evaluateRules, findMissingParts, MissingParts, RuleResult } from '@/utils/annotationRules';
+import { AnnotationRule, AnnotationRuleSet, KmzData, KmzPoint } from '@/utils/interfaces';
 import React, { useMemo } from 'react';
 
 export interface RuleDraft {
@@ -14,6 +14,8 @@ export interface RuleDraft {
 
 interface RulesPanelProps {
   kmzData: KmzData | null;
+  // The points of the file, grouped by copies
+  groups: KmzPoint[][] | null;
   ruleSet: AnnotationRuleSet | null;
   unreadable: UnreadableRules | null;
   isSaveFailing: boolean;
@@ -43,11 +45,10 @@ function describeMissing({ folders, fields, values }: MissingParts): string {
 }
 
 export function RulesPanel({
-  kmzData, ruleSet, unreadable, isSaveFailing, onChange, draft, onDraftChange, onAddRule,
+  kmzData, groups, ruleSet, unreadable, isSaveFailing, onChange, draft, onDraftChange, onAddRule,
 }: RulesPanelProps) {
   const rules = ruleSet?.rules;
 
-  const groups = useMemo(() => (kmzData ? groupCopies(kmzData.points) : null), [kmzData]);
   const evaluation = useMemo(
     () => (groups && rules ? evaluateRules(groups, rules) : null),
     [groups, rules]
@@ -170,7 +171,7 @@ function RuleRow({ rule, position, isLast, result, missing, onMove, onEdit, onDe
         <strong>{rule.name}</strong>
         {result && (
           <span className="rule-count">
-            {result.points.length.toLocaleString()} {result.points.length === 1 ? 'point' : 'points'}
+            {result.matches.length.toLocaleString()} {result.matches.length === 1 ? 'point' : 'points'}
             {result.takenCount > 0 && (
               <span className="tree-meta"> +{result.takenCount.toLocaleString()} taken by rules above</span>
             )}

@@ -29,11 +29,17 @@ export function RulesTab({ kmzData, groups, onLoad, ruleSet, unreadable, isSaveF
 
   // The rule being added or edited
   const [draft, setDraft] = useState<RuleDraft | null>(null);
+  const canAddRule = ruleSet !== null && draft === null;
 
   const startRule = (parts: Partial<AnnotationRule> = {}) => {
     const usedColors = ruleSet?.rules.map(rule => rule.color.toUpperCase()) ?? [];
     const color = RULE_COLORS.find(item => !usedColors.includes(item)) ?? RULE_COLORS[usedColors.length % RULE_COLORS.length];
-    setDraft({ rule: { name: '', color, folders: [], conditions: [], ...parts }, originalName: null });
+    setDraft({ rule: { name: '', color, enabled: true, folders: [], conditions: [], ...parts }, originalName: null });
+  };
+
+  // Without conditions, a rule takes every point of its folders
+  const startRuleFromFolder = (folder: string) => {
+    startRule({ name: folder, folders: [folder] });
   };
 
   // Includes the folder: inactive wells have the same fields as active ones
@@ -119,7 +125,13 @@ export function RulesTab({ kmzData, groups, onLoad, ruleSet, unreadable, isSaveF
             <h2>In the file</h2>
           </div>
           {kmzData
-            ? <FolderList folders={kmzData.folders} onAddRule={ruleSet && !draft ? startRuleFromValue : undefined} />
+            ? (
+              <FolderList
+                folders={kmzData.folders}
+                onAddFolderRule={canAddRule ? startRuleFromFolder : undefined}
+                onAddRule={canAddRule ? startRuleFromValue : undefined}
+              />
+            )
             : <p className="rule-hint">Load the KMZ to see its folders, fields and values.</p>}
         </section>
       </div>

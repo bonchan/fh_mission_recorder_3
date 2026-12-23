@@ -21,15 +21,14 @@ interface FilterTabProps {
   ruleSet: AnnotationRuleSet | null;
 }
 
-const NO_RULES: AnnotationRuleSet['rules'] = [];
-
 export function FilterTab({ orgId, projectId, sourceTabId, groups, ruleSet }: FilterTabProps) {
   const { polygons, isLoading, reload } = useDronePolygons(orgId, projectId, sourceTabId);
   const { shapes, saveShapes } = useShownShapes();
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [focus, setFocus] = useState<MapFocus | null>(null);
 
-  const rules = ruleSet?.rules ?? NO_RULES;
+  // Disabled rules are not shown here at all
+  const rules = useMemo(() => ruleSet?.rules.filter(rule => rule.enabled) ?? [], [ruleSet]);
 
   // Looked up again after each refresh, so a polygon deleted in FlightHub is dropped.
   // One whose shape is hidden is dropped too.
@@ -102,7 +101,7 @@ export function FilterTab({ orgId, projectId, sourceTabId, groups, ruleSet }: Fi
               />
             ) : (
               <p className="tab-placeholder">
-                {groups ? 'Add at least one rule in the Rules tab.' : 'Load the KMZ in the Rules tab to see its points here.'}
+                {groups ? 'Add or enable at least one rule in the Rules tab.' : 'Load the KMZ in the Rules tab to see its points here.'}
               </p>
             )}
           </section>

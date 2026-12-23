@@ -151,12 +151,19 @@
   list-style: none;
 }
 
+.tree-line {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  max-width: 700px;
+}
+
 .tree-row {
   display: flex;
   align-items: baseline;
   gap: 8px;
-  width: 100%;
-  max-width: 700px;
+  flex: 1;
+  min-width: 0;
   padding: 5px 0;
   background: transparent;
   border: none;
@@ -289,6 +296,18 @@
   background: #1a1a1a;
   border: 1px solid #333;
   border-radius: 6px;
+}
+
+.rule-row input[type='checkbox'] {
+  color-scheme: dark;
+  cursor: pointer;
+}
+
+/* The buttons and the checkbox still work, so they keep their colour */
+.rule-row.disabled .rule-title > :not(input),
+.rule-row.disabled .rule-details,
+.rule-row.disabled .rule-missing {
+  opacity: 0.4;
 }
 
 .rule-title {
@@ -531,7 +550,8 @@
 }
 
 /* Above the list, so it stays in view while the list scrolls */
-.polygon-search {
+.polygon-search,
+.folder-search {
   padding: 0 16px 8px;
 }
 

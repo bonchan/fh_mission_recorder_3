@@ -61,6 +61,7 @@ Web Worker (`DOMParser` doesn't exist there, but this doesn't need it).
 }
 ```
 
+- `"enabled": false` turns a rule off: it stays in the list but matches nothing. Without it, the rule is on.
 - All conditions of a rule must match. Empty `folders` means any folder.
 - A point that matches no rule is left out. That's how batteries, plants and electrical equipment are excluded.
 - **Order is priority: the first matching rule wins.** BES above Inyector means a point in both stays in BES.

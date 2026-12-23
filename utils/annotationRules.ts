@@ -1,4 +1,5 @@
 import { AnnotationRule, AnnotationRuleSet, KmzFolder, KmzPoint, RuleCondition } from '@/utils/interfaces';
+import { matchesSearch } from '@/utils/search';
 
 // Rules decide which points of the oil field KMZ are kept, and in which group.
 // Their order is their priority: the first rule that matches a point gets it.
@@ -8,6 +9,7 @@ export const EMPTY_RULE_SET: AnnotationRuleSet = { version: 1, polygonPrefix: ''
 // --- MATCHING ---
 
 function matchesRule(point: KmzPoint, rule: AnnotationRule): boolean {
+  if (!rule.enabled) return false;
   if (rule.folders.length > 0 && !rule.folders.includes(point.folder)) return false;
   return rule.conditions.every(({ field, values }) => values.includes(point.fields[field]));
 }
@@ -109,6 +111,34 @@ export function collectFields(folders: KmzFolder[], names: string[]): Map<string
   return fields;
 }
 
+export interface FolderMatch {
+  // With only the fields and values that match
+  folder: KmzFolder;
+  // True if only its name matches, so it has all its fields
+  isNameOnly: boolean;
+}
+
+/**
+ * Searches the names of folders and fields, and the values. A field found only
+ * by its name keeps all its values.
+ */
+export function searchFolders(folders: KmzFolder[], search: string): FolderMatch[] {
+  const found: FolderMatch[] = [];
+
+  for (const folder of folders) {
+    const fields: KmzFolder['fields'] = new Map();
+    for (const [field, values] of folder.fields) {
+      const matches = new Map([...values].filter(([value]) => matchesSearch(value, search)));
+      if (matches.size > 0) fields.set(field, matches);
+      else if (matchesSearch(field, search)) fields.set(field, values);
+    }
+
+    if (fields.size > 0) found.push({ folder: { ...folder, fields }, isNameOnly: false });
+    else if (matchesSearch(folder.name, search)) found.push({ folder, isNameOnly: true });
+  }
+  return found;
+}
+
 export interface MissingParts {
   folders: string[];
   fields: string[];
@@ -204,11 +234,13 @@ function parseRule(input: unknown, position: number, problems: string[]): Annota
   const name = input.name.trim();
   const label = `Rule ${position} ("${name}")`;
   const problemsBefore = problems.length;
-  const { color } = input;
+  // Rules saved before this setting existed don't have it
+  const { color, enabled = true } = input;
   const folders = parseTextList(input.folders);
 
   const isColor = typeof color === 'string' && /^#[0-9a-f]{6}$/i.test(color);
   if (!isColor) problems.push(`${label}: "color" must look like "#2D8CF0".`);
+  if (typeof enabled !== 'boolean') problems.push(`${label}: "enabled" must be true or false.`);
   if (!folders) problems.push(`${label}: "folders" must be a list of texts.`);
   if (!Array.isArray(input.conditions)) {
     problems.push(`${label}: "conditions" must be a list.`);
@@ -223,6 +255,7 @@ function parseRule(input: unknown, position: number, problems: string[]): Annota
   return {
     name,
     color: color as string,
+    enabled: enabled as boolean,
     folders: folders as string[],
     conditions: conditions as RuleCondition[],
   };

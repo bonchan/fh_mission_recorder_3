@@ -103,7 +103,7 @@ export function RulesPanel({
               <p className="rule-hint">
                 {rules.length > 0
                   ? 'From highest to lowest priority: a point goes to the first rule it matches. Points that match none are left out.'
-                  : 'No rules yet. Add one here, or load a file and start from one of its values.'}
+                  : 'No rules yet. Add one here, or load a file and start from one of its folders or values.'}
               </p>
 
               <ol className="rule-list">
@@ -116,6 +116,7 @@ export function RulesPanel({
                     result={evaluation && evaluation.results[index]}
                     missing={kmzData && findMissingParts(rule, kmzData.folders)}
                     onMove={offset => moveRule(index, offset)}
+                    onToggle={() => setRules(rules.map(item => (item === rule ? { ...rule, enabled: !rule.enabled } : item)))}
                     onEdit={() => onDraftChange({ rule, originalName: rule.name })}
                     onDelete={() => setRules(rules.filter(item => item !== rule))}
                   />
@@ -158,18 +159,27 @@ interface RuleRowProps {
   result: RuleResult | null;
   missing: MissingParts | null;
   onMove: (offset: number) => void;
+  onToggle: () => void;
   onEdit: () => void;
   onDelete: () => void;
 }
 
-function RuleRow({ rule, position, isLast, result, missing, onMove, onEdit, onDelete }: RuleRowProps) {
+function RuleRow({ rule, position, isLast, result, missing, onMove, onToggle, onEdit, onDelete }: RuleRowProps) {
   return (
-    <li className="rule-row">
+    <li className={`rule-row ${rule.enabled ? '' : 'disabled'}`}>
       <div className="rule-title">
+        <input
+          type="checkbox"
+          aria-label={`Use ${rule.name}`}
+          title={rule.enabled ? 'Disable this rule' : 'Enable this rule'}
+          checked={rule.enabled}
+          onChange={onToggle}
+        />
         <span className="rule-position">{position}</span>
         <span className="rule-swatch" style={{ backgroundColor: rule.color }} />
         <strong>{rule.name}</strong>
-        {result && (
+        {!rule.enabled && <span className="rule-count">disabled</span>}
+        {rule.enabled && result && (
           <span className="rule-count">
             {result.matches.length.toLocaleString()} {result.matches.length === 1 ? 'point' : 'points'}
             {result.takenCount > 0 && (
@@ -181,7 +191,10 @@ function RuleRow({ rule, position, isLast, result, missing, onMove, onEdit, onDe
 
       <dl className="rule-details">
         <dt>In</dt>
-        <dd>{rule.folders.length > 0 ? rule.folders.map(name => name || '(no folder)').join(', ') : <em>any folder</em>}</dd>
+        <dd>
+          {rule.folders.length > 0 ? rule.folders.map(name => name || '(no folder)').join(', ') : <em>any folder</em>}
+          {rule.conditions.length === 0 && <em> (every point)</em>}
+        </dd>
         {rule.conditions.map((condition, index) => (
           <React.Fragment key={index}>
             <dt>{condition.field}</dt>

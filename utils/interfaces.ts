@@ -409,6 +409,8 @@ export interface RuleCondition {
 export interface AnnotationRule {
   name: string;
   color: string;
+  // A disabled rule keeps its place in the list, but matches nothing
+  enabled: boolean;
   // No folders means any folder
   folders: string[];
   // All of them must match

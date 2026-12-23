@@ -3,10 +3,8 @@ import SearchInput from '@/components/ui/SearchInput';
 import { LoadedPolygons } from '@/hooks/useDronePolygons';
 import { filterPolygons, isShapeShown, listPolygons, PolygonFilter, PolygonSource } from '@/utils/dronePolygons';
 import { DronePolygon, PolygonFolder, ShownShapes } from '@/utils/interfaces';
+import { MIN_SEARCH_LENGTH, toSearch } from '@/utils/search';
 import { useState } from 'react';
-
-// With fewer characters almost every name matches
-const MIN_SEARCH_LENGTH = 3;
 
 interface PolygonListProps {
   // Null until the first load ends
@@ -26,8 +24,7 @@ export function PolygonList({
 }: PolygonListProps) {
   const [query, setQuery] = useState('');
 
-  const search = query.trim().length >= MIN_SEARCH_LENGTH ? query.trim() : '';
-  const filter: PolygonFilter = { shapes, prefix, search };
+  const filter: PolygonFilter = { shapes, prefix, search: toSearch(query) };
 
   return (
     <>
@@ -37,7 +34,7 @@ export function PolygonList({
       </div>
 
       <div className="polygon-search">
-        <SearchInput onSearch={setQuery} placeholder="Search by name, 3 letters or more" width="100%" />
+        <SearchInput onSearch={setQuery} placeholder={`Search by name, ${MIN_SEARCH_LENGTH} letters or more`} width="100%" />
       </div>
 
       <div className="polygon-list">

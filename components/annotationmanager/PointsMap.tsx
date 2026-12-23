@@ -1,18 +1,36 @@
-import { RuleEvaluation } from '@/utils/annotationRules';
+import { RuleEvaluation, SelectedMatch } from '@/utils/annotationRules';
 import { AnnotationRule, DronePolygon, KmzPoint } from '@/utils/interfaces';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { CircleMarker, MapContainer, Polygon, TileLayer, Tooltip, useMap } from 'react-leaflet';
 
 const FOCUS_ZOOM = 17;
+
+// Each name is an element of its own, so thousands at once would freeze the page
+const MAX_NAMES_SHOWN = 400;
+
+export interface MapFocus {
+  point: KmzPoint;
+  // From the list, zoom in on the point. From the map, only make sure it can be seen.
+  zoomIn: boolean;
+}
 
 interface PointsMapProps {
   polygon: DronePolygon;
   rules: AnnotationRule[];
   evaluation: RuleEvaluation | null;
-  // The point clicked in the list. A new object on each click, so clicking twice works.
-  focused: { point: KmzPoint } | null;
+  selected: SelectedMatch | null;
+  // A new object on each click, so clicking the same point again works
+  focus: MapFocus | null;
+  onSelect: (point: KmzPoint) => void;
+}
+
+// As an element, because Leaflet reads a string as HTML and the names come from the file
+function createLabel(text: string): HTMLElement {
+  const label = document.createElement('span');
+  label.textContent = text;
+  return label;
 }
 
 // GeoJSON is [lon, lat]; Leaflet wants [lat, lon]
@@ -20,35 +38,58 @@ const toLatLngs = (rings: number[][][]) =>
   rings.map(ring => ring.map(([lon, lat]) => [lat, lon] as L.LatLngTuple));
 
 /** The polygon and the points each rule keeps inside it. */
-export function PointsMap({ polygon, rules, evaluation, focused }: PointsMapProps) {
+export function PointsMap({ polygon, rules, evaluation, selected, focus, onSelect }: PointsMapProps) {
+  const [isShowingNames, setIsShowingNames] = useState(false);
+  const [namesInView, setNamesInView] = useState(0);
+  const point = selected?.match.point;
+
   return (
-    // Canvas, because there can be thousands of points
-    <MapContainer center={[0, 0]} zoom={2} preferCanvas className="points-map">
-      <TileLayer
-        attribution='Tiles &copy; Esri &mdash; Source: Esri, i-cubed, USDA, USGS, AEX, GeoEye, Getmapping, Aerogrid, IGN, IGP, UPR-EGP, and the GIS User Community'
-        url="https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}"
-      />
-      <SizeSync />
-      <Viewport polygon={polygon} focused={focused} />
-      <Polygon
-        positions={toLatLngs(polygon.rings)}
-        pathOptions={{ color: polygon.color, weight: 3, fill: false }}
-        interactive={false}
-      />
-      {evaluation && <PointsLayer rules={rules} evaluation={evaluation} />}
-      {focused && (
-        <CircleMarker
-          // The permanent tooltip only moves with a new marker
-          key={`${focused.point.latitude},${focused.point.longitude},${focused.point.name}`}
-          center={[focused.point.latitude, focused.point.longitude]}
-          radius={11}
-          pathOptions={{ color: '#fff', weight: 3, fill: false }}
+    <>
+      {/* Canvas, because there can be thousands of points */}
+      <MapContainer center={[0, 0]} zoom={2} preferCanvas className="points-map">
+        <TileLayer
+          attribution='Tiles &copy; Esri &mdash; Source: Esri, i-cubed, USDA, USGS, AEX, GeoEye, Getmapping, Aerogrid, IGN, IGP, UPR-EGP, and the GIS User Community'
+          url="https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}"
+        />
+        <SizeSync />
+        <Viewport polygon={polygon} focus={focus} />
+        <Polygon
+          positions={toLatLngs(polygon.rings)}
+          pathOptions={{ color: polygon.color, weight: 3, fill: false }}
           interactive={false}
-        >
-          <Tooltip permanent direction="top" offset={[0, -10]}>{focused.point.name}</Tooltip>
-        </CircleMarker>
-      )}
-    </MapContainer>
+        />
+        {evaluation && <PointsLayer rules={rules} evaluation={evaluation} onSelect={onSelect} />}
+        {evaluation && isShowingNames && (
+          <NamesLayer evaluation={evaluation} skippedPoint={point} onCount={setNamesInView} />
+        )}
+        {point && (
+          <CircleMarker
+            // The permanent tooltip only moves with a new marker
+            key={`${point.latitude},${point.longitude},${point.name}`}
+            center={[point.latitude, point.longitude]}
+            radius={11}
+            pathOptions={{ color: '#fff', weight: 3, fill: false }}
+            interactive={false}
+          >
+            <Tooltip permanent direction="top" offset={[0, -10]}>{point.name}</Tooltip>
+          </CircleMarker>
+        )}
+      </MapContainer>
+
+      <div className="map-menu">
+        <label>
+          <input
+            type="checkbox"
+            checked={isShowingNames}
+            onChange={event => setIsShowingNames(event.target.checked)}
+          />
+          Show names
+        </label>
+        {isShowingNames && namesInView > MAX_NAMES_SHOWN && (
+          <p>Zoom in to see them: there are {namesInView.toLocaleString()} points in view.</p>
+        )}
+      </div>
+    </>
   );
 }
 
@@ -65,7 +106,7 @@ function SizeSync() {
   return null;
 }
 
-function Viewport({ polygon, focused }: Pick<PointsMapProps, 'polygon' | 'focused'>) {
+function Viewport({ polygon, focus }: Pick<PointsMapProps, 'polygon' | 'focus'>) {
   const map = useMap();
 
   // By id, so refreshing the polygons doesn't move the map
@@ -75,16 +116,23 @@ function Viewport({ polygon, focused }: Pick<PointsMapProps, 'polygon' | 'focuse
   }, [map, polygon.id]);
 
   useEffect(() => {
-    if (!focused) return;
-    const { latitude, longitude } = focused.point;
-    map.setView([latitude, longitude], Math.max(map.getZoom(), FOCUS_ZOOM));
-  }, [map, focused]);
+    if (!focus) return;
+    const position: L.LatLngTuple = [focus.point.latitude, focus.point.longitude];
+    if (focus.zoomIn) map.setView(position, Math.max(map.getZoom(), FOCUS_ZOOM));
+    else map.panInside(position, { padding: [40, 40] });
+  }, [map, focus]);
 
   return null;
 }
 
 // Drawn directly with Leaflet: one React component per point is too slow
-function PointsLayer({ rules, evaluation }: { rules: AnnotationRule[]; evaluation: RuleEvaluation }) {
+interface PointsLayerProps {
+  rules: AnnotationRule[];
+  evaluation: RuleEvaluation;
+  onSelect: (point: KmzPoint) => void;
+}
+
+function PointsLayer({ rules, evaluation, onSelect }: PointsLayerProps) {
   const map = useMap();
 
   useEffect(() => {
@@ -93,18 +141,18 @@ function PointsLayer({ rules, evaluation }: { rules: AnnotationRule[]; evaluatio
     evaluation.results.forEach(({ matches }, index) => {
       const rule = rules[index];
       for (const { point } of matches) {
-        L.circleMarker([point.latitude, point.longitude], {
-          radius: 5,
+        const marker = L.circleMarker([point.latitude, point.longitude], {
+          radius: 6,
           color: '#fff',
           weight: 1,
           fillColor: rule.color,
           fillOpacity: 1,
         })
-          .bindTooltip(() => {
-            // As text: Leaflet reads a string as HTML, and the name comes from the file
-            const label = document.createElement('span');
-            label.textContent = `${point.name} · ${rule.name}`;
-            return label;
+          .bindTooltip(() => createLabel(`${point.name} · ${rule.name}`))
+          .on('click', () => {
+            // The selected point gets a label of its own
+            marker.closeTooltip();
+            onSelect(point);
           })
           .addTo(layer);
       }
@@ -112,7 +160,52 @@ function PointsLayer({ rules, evaluation }: { rules: AnnotationRule[]; evaluatio
 
     layer.addTo(map);
     return () => { layer.remove(); };
-  }, [map, rules, evaluation]);
+  }, [map, rules, evaluation, onSelect]);
+
+  return null;
+}
+
+interface NamesLayerProps {
+  evaluation: RuleEvaluation;
+  // The selected point already shows its name
+  skippedPoint: KmzPoint | undefined;
+  // How many points are in view, also when they are too many to show
+  onCount: (count: number) => void;
+}
+
+// Only the names in view, updated each time the map stops moving
+function NamesLayer({ evaluation, skippedPoint, onCount }: NamesLayerProps) {
+  const map = useMap();
+
+  useEffect(() => {
+    const layer = L.layerGroup().addTo(map);
+
+    const draw = () => {
+      layer.clearLayers();
+      const bounds = map.getBounds();
+      const inView = evaluation.results
+        .flatMap(({ matches }) => matches.map(({ point }) => point))
+        .filter(({ latitude, longitude }) => bounds.contains([latitude, longitude]));
+
+      onCount(inView.length);
+      if (inView.length > MAX_NAMES_SHOWN) return;
+
+      for (const point of inView) {
+        if (point === skippedPoint) continue;
+        L.tooltip({ permanent: true, direction: 'right', offset: [6, 0], className: 'point-name' })
+          .setLatLng([point.latitude, point.longitude])
+          .setContent(createLabel(point.name))
+          .addTo(layer);
+      }
+    };
+
+    draw();
+    map.on('moveend', draw);
+    return () => {
+      map.off('moveend', draw);
+      layer.remove();
+    };
+  }, [map, evaluation, skippedPoint, onCount]);
 
   return null;
 }

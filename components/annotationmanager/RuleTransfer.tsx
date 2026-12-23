@@ -2,6 +2,7 @@ import Button from '@/components/ui/Button';
 import { UnreadableRules } from '@/hooks/useAnnotationRules';
 import { useToast } from '@/providers/ToastProvider';
 import { EMPTY_RULE_SET, parseRuleSet, RuleSetError } from '@/utils/annotationRules';
+import { downloadText } from '@/utils/download';
 import { AnnotationRuleSet } from '@/utils/interfaces';
 import { createLogger } from '@/utils/logger';
 import React, { useRef, useState } from 'react';
@@ -21,13 +22,7 @@ interface RuleTransferProps {
 }
 
 function downloadJson(content: unknown, fileName: string) {
-  const blob = new Blob([JSON.stringify(content, null, 2)], { type: 'application/json' });
-  const url = URL.createObjectURL(blob);
-  const link = document.createElement('a');
-  link.href = url;
-  link.download = fileName;
-  link.click();
-  URL.revokeObjectURL(url);
+  downloadText(JSON.stringify(content, null, 2), fileName, 'application/json');
 }
 
 async function readRulesFile(file: File): Promise<AnnotationRuleSet> {

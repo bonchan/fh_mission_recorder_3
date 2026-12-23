@@ -1,11 +1,14 @@
-import { PointsMap } from '@/components/annotationmanager/PointsMap';
+import { PointDetails } from '@/components/annotationmanager/PointDetails';
+import { MapFocus, PointsMap } from '@/components/annotationmanager/PointsMap';
 import { PolygonList } from '@/components/annotationmanager/PolygonList';
 import { ResultList } from '@/components/annotationmanager/ResultList';
 import { useDronePolygons } from '@/hooks/useDronePolygons';
-import { evaluateRules } from '@/utils/annotationRules';
+import { evaluateRules, findMatch } from '@/utils/annotationRules';
+import { downloadText } from '@/utils/download';
 import { findGroupsInside, listPolygons } from '@/utils/dronePolygons';
 import { AnnotationRuleSet, KmzPoint } from '@/utils/interfaces';
-import { useMemo, useState } from 'react';
+import { buildKmlFileName, buildPointsKml } from '@/utils/kmlExport';
+import { useCallback, useMemo, useState } from 'react';
 
 interface FilterTabProps {
   orgId: string;
@@ -22,7 +25,7 @@ const NO_RULES: AnnotationRuleSet['rules'] = [];
 export function FilterTab({ orgId, projectId, sourceTabId, groups, ruleSet }: FilterTabProps) {
   const { polygons, isLoading, reload } = useDronePolygons(orgId, projectId, sourceTabId);
   const [selectedId, setSelectedId] = useState<string | null>(null);
-  const [focused, setFocused] = useState<{ point: KmzPoint } | null>(null);
+  const [focus, setFocus] = useState<MapFocus | null>(null);
 
   const rules = ruleSet?.rules ?? NO_RULES;
 
@@ -41,9 +44,27 @@ export function FilterTab({ orgId, projectId, sourceTabId, groups, ruleSet }: Fi
     [groupsInside, rules]
   );
 
+  // Looked up again when the rules change, because they may no longer keep it
+  const selectedPoint = useMemo(
+    () => (evaluation && focus ? findMatch(evaluation, focus.point) : null),
+    [evaluation, focus]
+  );
+
   const selectPolygon = (id: string) => {
     setSelectedId(id);
-    setFocused(null);
+    setFocus(null);
+  };
+
+  // Stable, because the map draws all its points again when this changes
+  const selectPoint = useCallback((point: KmzPoint) => setFocus({ point, zoomIn: false }), []);
+
+  const exportKml = () => {
+    if (!selected || !evaluation) return;
+    downloadText(
+      buildPointsKml(selected.name, rules, evaluation),
+      buildKmlFileName(selected.name, new Date()),
+      'application/vnd.google-earth.kml+xml'
+    );
   };
 
   return (
@@ -69,7 +90,8 @@ export function FilterTab({ orgId, projectId, sourceTabId, groups, ruleSet }: Fi
                 polygonName={selected.name}
                 rules={rules}
                 evaluation={evaluation}
-                onFocus={point => setFocused({ point })}
+                onFocus={point => setFocus({ point, zoomIn: true })}
+                onExport={exportKml}
               />
             ) : (
               <p className="tab-placeholder">
@@ -78,7 +100,21 @@ export function FilterTab({ orgId, projectId, sourceTabId, groups, ruleSet }: Fi
             )}
           </section>
           <section className="map-panel">
-            <PointsMap polygon={selected} rules={rules} evaluation={evaluation} focused={evaluation && focused} />
+            <PointsMap
+              polygon={selected}
+              rules={rules}
+              evaluation={evaluation}
+              selected={selectedPoint}
+              focus={focus}
+              onSelect={selectPoint}
+            />
+          </section>
+          <section className="details-panel">
+            {evaluation && selectedPoint ? (
+              <PointDetails selected={selectedPoint} rules={rules} evaluation={evaluation} onSelect={selectPoint} />
+            ) : (
+              <p className="tab-placeholder">Click a point on the map or in the list to see its information.</p>
+            )}
           </section>
         </>
       )}

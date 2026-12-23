@@ -1,4 +1,5 @@
 import { Expandable } from '@/components/annotationmanager/FolderList';
+import Button from '@/components/ui/Button';
 import { RuleEvaluation, RuleMatch } from '@/utils/annotationRules';
 import { AnnotationRule, KmzPoint } from '@/utils/interfaces';
 import { useMemo } from 'react';
@@ -23,10 +24,11 @@ interface ResultListProps {
   rules: AnnotationRule[];
   evaluation: RuleEvaluation;
   onFocus: (point: KmzPoint) => void;
+  onExport: () => void;
 }
 
 /** The points kept inside the polygon, grouped by rule, and the copies that were removed. */
-export function ResultList({ polygonName, rules, evaluation, onFocus }: ResultListProps) {
+export function ResultList({ polygonName, rules, evaluation, onFocus, onExport }: ResultListProps) {
   const { results, leftOutCount } = evaluation;
   const keptCount = results.reduce((total, { matches }) => total + matches.length, 0);
 
@@ -40,6 +42,7 @@ export function ResultList({ polygonName, rules, evaluation, onFocus }: ResultLi
     <>
       <div className="panel-header">
         <h2>{countPoints(keptCount)} in {polygonName}</h2>
+        <Button width="auto" disabled={keptCount === 0} onClick={onExport}>Export KML</Button>
       </div>
 
       <div className="result-list">

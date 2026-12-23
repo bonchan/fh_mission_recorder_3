@@ -1,3 +1,4 @@
+import { get3DDistanceInMeters } from '@/utils/geo';
 import { AnnotationRule, AnnotationRuleSet, KmzFolder, KmzPoint, RuleCondition } from '@/utils/interfaces';
 
 // Rules decide which points of the oil field KMZ are kept, and in which group.
@@ -75,6 +76,35 @@ export function evaluateRules(groups: KmzPoint[][], rules: AnnotationRule[]): Ru
     if (!isTaken) leftOutCount++;
   }
   return { results, leftOutCount };
+}
+
+export interface SelectedMatch {
+  match: RuleMatch;
+  ruleIndex: number;
+}
+
+/** Where a point ended up, or null if no rule keeps it. Finds it by any of its copies. */
+export function findMatch({ results }: RuleEvaluation, point: KmzPoint): SelectedMatch | null {
+  for (const [ruleIndex, { matches }] of results.entries()) {
+    const match = matches.find(item => item.point === point || item.copies.includes(point));
+    if (match) return { match, ruleIndex };
+  }
+  return null;
+}
+
+/** The kept points nearest to one of them, closest first, with their distance in meters. */
+export function findClosest({ results }: RuleEvaluation, point: KmzPoint, count: number) {
+  return results
+    .flatMap(({ matches }, ruleIndex) => matches.map(match => ({
+      match,
+      ruleIndex,
+      distance: get3DDistanceInMeters(
+        point.latitude, point.longitude, 0, match.point.latitude, match.point.longitude, 0
+      ),
+    })))
+    .filter(({ match }) => match.point !== point)
+    .sort((a, b) => a.distance - b.distance)
+    .slice(0, count);
 }
 
 // --- WHAT THE LOADED FILE CONTAINS ---

@@ -117,7 +117,7 @@ class PointCollector {
     const pointStart = block.indexOf('<Point', start);
     if (pointStart === -1) return;
 
-    const [longitude, latitude] = readTag(block.slice(pointStart), 'coordinates').split(',').map(parseFloat);
+    const [longitude, latitude, altitude] = readTag(block.slice(pointStart), 'coordinates').split(',').map(parseFloat);
     if (!(Math.abs(longitude) <= 180 && Math.abs(latitude) <= 90)) {
       this.invalidPointCount++;
       return;
@@ -129,6 +129,7 @@ class PointCollector {
       name: this.keep(readTag(placemark, 'name').trim()),
       latitude,
       longitude,
+      altitude: Number.isFinite(altitude) ? altitude : null,
       fields: this.readFields(readTag(placemark, 'description')),
     });
   }

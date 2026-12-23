@@ -376,6 +376,8 @@ export interface KmzPoint {
   name: string;
   latitude: number;
   longitude: number;
+  // Null if the file doesn't have it
+  altitude: number | null;
   fields: Record<string, string>;
 }
 

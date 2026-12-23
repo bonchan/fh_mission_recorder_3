@@ -367,3 +367,32 @@ export const TAG_OPTIONS: TagOption[] = [
   { id: '7ebcf6b2-44be-4993-946c-4627aac25629', name: 'plift', category: 'asset' },
   { id: 'e43acfdd-1759-47c8-844d-6e43acd28638', name: 'injector', category: 'asset' },
 ];
+
+// --- ANNOTATION MANAGER ---
+
+/** One point of the oil field KMZ. Empty fields are kept as ''. */
+export interface KmzPoint {
+  folder: string;
+  name: string;
+  latitude: number;
+  longitude: number;
+  fields: Record<string, string>;
+}
+
+export interface KmzFolder {
+  name: string;
+  pointCount: number;
+  // Field -> value -> how many points have it. '' counts the empty ones.
+  fields: Map<string, Map<string, number>>;
+}
+
+export interface KmzData {
+  fileName: string;
+  points: KmzPoint[];
+  // Only folders that have points
+  folders: KmzFolder[];
+  // Everything in the file, including lines and polygons
+  placemarkCount: number;
+  // Points left out because their coordinates couldn't be read
+  invalidPointCount: number;
+}

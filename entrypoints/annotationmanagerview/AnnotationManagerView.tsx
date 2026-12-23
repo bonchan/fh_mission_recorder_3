@@ -1,5 +1,6 @@
 import { FilterTab } from '@/components/annotationmanager/FilterTab';
 import { RulesTab } from '@/components/annotationmanager/RulesTab';
+import { KmzData } from '@/utils/interfaces';
 import { useState } from 'react';
 import './AnnotationManagerView.css';
 
@@ -15,7 +16,10 @@ export function AnnotationManagerView() {
 
   const [activeTab, setActiveTab] = useState<TabId>('rules');
 
-  // Both panes stay mounted, so switching tabs never drops the loaded file
+  // Shared by both tabs, and only in memory: reloading the page drops it
+  const [kmzData, setKmzData] = useState<KmzData | null>(null);
+
+  // Both panes stay mounted, so switching tabs never loses what was open
   return (
     <div className="app-container">
       <header className="header">
@@ -41,7 +45,7 @@ export function AnnotationManagerView() {
 
       <main className="content-area">
         <div className="tab-pane" hidden={activeTab !== 'rules'}>
-          <RulesTab />
+          <RulesTab kmzData={kmzData} onLoad={setKmzData} />
         </div>
 
         <div className="tab-pane" hidden={activeTab !== 'filter'}>

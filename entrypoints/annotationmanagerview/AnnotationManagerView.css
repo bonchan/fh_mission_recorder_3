@@ -89,3 +89,110 @@
   font-size: 13px;
   color: #888;
 }
+
+/* Rules tab */
+.rules-tab {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  font-size: 13px;
+}
+
+.file-bar {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 16px;
+  border-bottom: 1px solid #222;
+  flex-shrink: 0;
+}
+
+.file-status {
+  color: #aaa;
+}
+
+.file-status progress {
+  margin-left: 12px;
+  vertical-align: middle;
+}
+
+.file-status strong {
+  color: #fff;
+}
+
+.file-error,
+.file-warning {
+  padding: 10px 16px;
+  border-bottom: 1px solid #222;
+  flex-shrink: 0;
+}
+
+.file-error {
+  color: #ff6b6b;
+}
+
+.file-warning {
+  color: #dce655;
+}
+
+.folder-list {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  margin: 0;
+  padding: 8px 16px 16px;
+  list-style: none;
+  color-scheme: dark;
+}
+
+.tree-level {
+  margin: 0 0 6px;
+  padding-left: 22px;
+  list-style: none;
+}
+
+.tree-row {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  width: 100%;
+  max-width: 700px;
+  padding: 5px 0;
+  background: transparent;
+  border: none;
+  color: #eee;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.tree-row:hover {
+  background: #1a1a1a;
+}
+
+.tree-chevron {
+  width: 12px;
+  flex-shrink: 0;
+  color: #666;
+}
+
+.tree-meta {
+  margin-left: auto;
+  flex-shrink: 0;
+  font-size: 12px;
+  color: #888;
+}
+
+.value-row {
+  display: flex;
+  gap: 8px;
+  max-width: 678px;
+  padding: 3px 0 3px 20px;
+  color: #ccc;
+  overflow-wrap: anywhere;
+}
+
+.empty-value {
+  color: #777;
+  font-style: italic;
+}

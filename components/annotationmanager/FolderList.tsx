@@ -26,7 +26,13 @@ function Expandable({ label, meta, children }: ExpandableProps) {
   );
 }
 
-function ValueList({ values }: { values: Map<string, number> }) {
+interface ValueListProps {
+  values: Map<string, number>;
+  // Undefined while a rule can't be added
+  onAddRule?: (value: string) => void;
+}
+
+function ValueList({ values, onAddRule }: ValueListProps) {
   const sorted = useMemo(() => [...values].sort((a, b) => b[1] - a[1]), [values]);
   const hiddenCount = sorted.length - MAX_VALUES_SHOWN;
 
@@ -36,6 +42,14 @@ function ValueList({ values }: { values: Map<string, number> }) {
         <li key={value} className="value-row">
           <span className={value ? '' : 'empty-value'}>{value || '(empty)'}</span>
           <span className="tree-meta">{count.toLocaleString()}</span>
+          <button
+            className="icon-button"
+            title={onAddRule ? 'Start a rule from this value' : 'Save or cancel the rule you are editing first'}
+            disabled={!onAddRule}
+            onClick={() => onAddRule?.(value)}
+          >
+            + Rule
+          </button>
         </li>
       ))}
       {hiddenCount > 0 && (
@@ -51,7 +65,13 @@ function describeValues(values: Map<string, number>): string {
   return `${count.toLocaleString()} ${count === 1 ? 'value' : 'values'}`;
 }
 
-export function FolderList({ folders }: { folders: KmzFolder[] }) {
+interface FolderListProps {
+  folders: KmzFolder[];
+  // Undefined while a rule can't be added
+  onAddRule?: (folder: string, field: string, value: string) => void;
+}
+
+export function FolderList({ folders, onAddRule }: FolderListProps) {
   return (
     <ul className="folder-list">
       {folders.map(folder => (
@@ -63,7 +83,10 @@ export function FolderList({ folders }: { folders: KmzFolder[] }) {
           <ul className="tree-level">
             {[...folder.fields].map(([field, values]) => (
               <Expandable key={field} label={field} meta={describeValues(values)}>
-                <ValueList values={values} />
+                <ValueList
+                  values={values}
+                  onAddRule={onAddRule && (value => onAddRule(folder.name, field, value))}
+                />
               </Expandable>
             ))}
           </ul>

@@ -1,21 +1,44 @@
 import { FolderList } from '@/components/annotationmanager/FolderList';
+import { RuleDraft, RulesPanel } from '@/components/annotationmanager/RulesPanel';
 import Button from '@/components/ui/Button';
-import { KmzData } from '@/utils/interfaces';
+import { UnreadableRules } from '@/hooks/useAnnotationRules';
+import { AnnotationRule, AnnotationRuleSet, KmzData } from '@/utils/interfaces';
 import { KmzReadError, readKmzPoints } from '@/utils/kmzReader';
 import { createLogger } from '@/utils/logger';
 import React, { useRef, useState } from 'react';
 
 const log = createLogger('RulesTab');
 
+// Used in order, so rules look different without picking a colour each time
+const RULE_COLORS = ['#2D8CF0', '#19BE6B', '#FF9900', '#E23C39', '#B620E0', '#00C2D1', '#F7D046', '#FF7AB6'];
+
 interface RulesTabProps {
   kmzData: KmzData | null;
   onLoad: (data: KmzData) => void;
+  ruleSet: AnnotationRuleSet | null;
+  unreadable: UnreadableRules | null;
+  isSaveFailing: boolean;
+  onRuleSetChange: (ruleSet: AnnotationRuleSet) => void;
 }
 
-export function RulesTab({ kmzData, onLoad }: RulesTabProps) {
+export function RulesTab({ kmzData, onLoad, ruleSet, unreadable, isSaveFailing, onRuleSetChange }: RulesTabProps) {
   const inputRef = useRef<HTMLInputElement>(null);
   const [loading, setLoading] = useState<{ fileName: string; percent: number } | null>(null);
   const [error, setError] = useState<string | null>(null);
+
+  // The rule being added or edited
+  const [draft, setDraft] = useState<RuleDraft | null>(null);
+
+  const startRule = (parts: Partial<AnnotationRule> = {}) => {
+    const usedColors = ruleSet?.rules.map(rule => rule.color.toUpperCase()) ?? [];
+    const color = RULE_COLORS.find(item => !usedColors.includes(item)) ?? RULE_COLORS[usedColors.length % RULE_COLORS.length];
+    setDraft({ rule: { name: '', color, folders: [], conditions: [], ...parts }, originalName: null });
+  };
+
+  // Includes the folder: inactive wells have the same fields as active ones
+  const startRuleFromValue = (folder: string, field: string, value: string) => {
+    startRule({ name: value, folders: [folder], conditions: [{ field, op: 'in', values: [value] }] });
+  };
 
   const handleFile = async (event: React.ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0];
@@ -60,7 +83,7 @@ export function RulesTab({ kmzData, onLoad }: RulesTabProps) {
             in {kmzData.folders.length} folders, out of {kmzData.placemarkCount.toLocaleString()} elements in the file
           </div>
         ) : (
-          <div className="file-status">Only points are read. Nothing is saved: reloading the page clears it.</div>
+          <div className="file-status">Only points are read. The file is not saved, so reloading the page clears it. Rules are.</div>
         )}
       </div>
 
@@ -77,7 +100,27 @@ export function RulesTab({ kmzData, onLoad }: RulesTabProps) {
         </div>
       )}
 
-      {kmzData && <FolderList folders={kmzData.folders} />}
+      <div className="rules-split">
+        <RulesPanel
+          kmzData={kmzData}
+          ruleSet={ruleSet}
+          unreadable={unreadable}
+          isSaveFailing={isSaveFailing}
+          onChange={onRuleSetChange}
+          draft={draft}
+          onDraftChange={setDraft}
+          onAddRule={() => startRule()}
+        />
+
+        <section className="file-panel">
+          <div className="panel-header">
+            <h2>In the file</h2>
+          </div>
+          {kmzData
+            ? <FolderList folders={kmzData.folders} onAddRule={ruleSet && !draft ? startRuleFromValue : undefined} />
+            : <p className="rule-hint">Load the KMZ to see its folders, fields and values.</p>}
+        </section>
+      </div>
     </div>
   );
 }

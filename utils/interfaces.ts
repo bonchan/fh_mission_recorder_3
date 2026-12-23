@@ -396,3 +396,27 @@ export interface KmzData {
   // Points left out because their coordinates couldn't be read
   invalidPointCount: number;
 }
+
+/** A point matches when its field has one of the values. '' is an empty field. */
+export interface RuleCondition {
+  field: string;
+  op: 'in';
+  values: string[];
+}
+
+export interface AnnotationRule {
+  name: string;
+  color: string;
+  // No folders means any folder
+  folders: string[];
+  // All of them must match
+  conditions: RuleCondition[];
+}
+
+/** The content of rules.json. */
+export interface AnnotationRuleSet {
+  version: 1;
+  polygonPrefix: string;
+  // In priority order: the first rule that matches a point gets it
+  rules: AnnotationRule[];
+}

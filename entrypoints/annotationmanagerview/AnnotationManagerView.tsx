@@ -8,7 +8,6 @@ import './AnnotationManagerView.css';
 type TabId = 'rules' | 'filter';
 
 export function AnnotationManagerView() {
-  // Not used yet: the Filter tab needs them to read polygons from FlightHub
   const params = new URLSearchParams(window.location.search);
   const orgId = params.get('orgId') || '';
   const projectId = params.get('projectId') || '';
@@ -59,7 +58,12 @@ export function AnnotationManagerView() {
         </div>
 
         <div className="tab-pane" hidden={activeTab !== 'filter'}>
-          <FilterTab />
+          <FilterTab
+            orgId={orgId}
+            projectId={projectId}
+            sourceTabId={sourceTabId}
+            polygonPrefix={ruleSet?.polygonPrefix ?? ''}
+          />
         </div>
       </main>
     </div>

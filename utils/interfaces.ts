@@ -420,3 +420,22 @@ export interface AnnotationRuleSet {
   // In priority order: the first rule that matches a point gets it
   rules: AnnotationRule[];
 }
+
+/** A polygon from FlightHub that can be used to filter points. */
+export interface DronePolygon {
+  id: string;
+  name: string;
+  color: string;
+  // Type and status of a flight area. Empty for annotations.
+  note: string;
+  // Closed, [lon, lat], the first one is the outline and the rest are holes
+  rings: number[][][];
+  areaKm2: number;
+}
+
+export interface PolygonFolder {
+  id: string;
+  name: string;
+  polygons: DronePolygon[];
+  children: PolygonFolder[];
+}

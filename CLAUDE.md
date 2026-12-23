@@ -9,6 +9,8 @@ Stack: WXT 0.20 (MV3), React 19, TypeScript, Dexie, Leaflet, deck.gl/MapLibre, T
 Known bugs and cleanup candidates: [docs/TECH_DEBT.md](docs/TECH_DEBT.md). Read it before touching an area
 listed there. Don't fix items from it as a side effect of other work.
 
+In progress: the Annotation Manager page. Plan and decisions in [docs/annotation-manager.md](docs/annotation-manager.md).
+
 ## Commands
 
 ```

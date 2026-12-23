@@ -76,6 +76,9 @@ export default function SidePanelView() {
               <Button onClick={() => { openPage('OPEN_FLIGT_ROUTES_DASHBOARD', undefined, sourceTabId) }} variant="primary" isLoading={isFetching} style={{ width: '100%' }}>
                 Flight Routes
               </Button>
+              <Button onClick={() => { openPage('OPEN_ANNOTATION_MANAGER_DASHBOARD', undefined, sourceTabId) }} variant="primary" isLoading={isFetching} style={{ width: '100%' }}>
+                Annotation Manager
+              </Button>
               <Button
                 onClick={() => { openPage('OPEN_SETTINGS_DASHBOARD', undefined, sourceTabId) }}
                 variant="sad"
